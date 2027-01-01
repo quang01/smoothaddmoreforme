@@ -1051,7 +1051,7 @@ impl App {
                     });
                     self.dirty |= topic::VIEW;
                 } else if !text.is_empty() {
-                    self.say(tr("Type a name and then an address that starts with https://"), "");
+                    self.say("Type a name and then an address that starts with https://", "");
                 }
             }
             Field::Timer => {

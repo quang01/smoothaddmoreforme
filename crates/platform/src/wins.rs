@@ -330,7 +330,7 @@ fn chrome_windows() -> Vec<isize> {
     all().into_iter().filter(|h| unsafe { IsWindowVisible(*h).as_bool() } && class(*h) == CHROME).map(id).collect()
 }
 
-/// Show the web app at `url` in Chrome as a panel of the shape of a phone, or hide it if it is on show.
+/// Show the web app at `url` in Edge as a panel of the shape of a phone, or hide it if it is on show.
 /// It stays until something else gets the keyboard, so not for the thread of the interface.
 pub fn web_app(url: &str, monitor: isize) -> bool {
     let known = WEB_APPS.lock().ok().and_then(|l| l.iter().find(|a| a.0 == url).map(|a| a.1));
@@ -349,7 +349,7 @@ pub fn web_app(url: &str, monitor: isize) -> bool {
             h
         }
         None => {
-            if !crate::util::run("chrome.exe", &format!("--app={url}"), false) {
+            if !crate::util::run("msedge.exe", &format!("--app={url}"), false) {
                 return false;
             }
             let new = (0..100).find_map(|_| {
@@ -372,6 +372,18 @@ pub fn web_app(url: &str, monitor: isize) -> bool {
     true
 }
 
+/// How far the page is from each edge of its window: what is around it is the title bar and the frame of the browser.
+fn around_page(w: HWND) -> Option<(i32, i32, i32, i32)> {
+    let (mut all, mut page) = (RECT::default(), RECT::default());
+    unsafe {
+        let child = FindWindowExW(Some(w), None, w!("Chrome_RenderWidgetHostHWND"), None).ok()?;
+        GetWindowRect(w, &mut all).ok()?;
+        GetWindowRect(child, &mut page).ok()?;
+    }
+    let found = (page.left - all.left, page.top - all.top, all.right - page.right, all.bottom - page.bottom);
+    (found.0 >= 0 && found.1 >= 0 && found.2 >= 0 && found.3 >= 0 && page.bottom > page.top).then_some(found)
+}
+
 /// Put it above the pointer, which is on the button, and leave only the page to be seen, with round corners.
 fn as_panel(h: isize, monitor: isize) {
     let w = hwnd(h);
@@ -384,8 +396,6 @@ fn as_panel(h: isize, monitor: isize) {
         let (mut dpi, mut dpi_y) = (96, 96);
         let _ = GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
         let scale = |v: i32| v * dpi as i32 / 96;
-        // The frame that cannot be seen, and the title bar that Chrome draws.
-        let (side, top) = (scale(8), scale(34));
         let (work, whole) = (info.rcWork, info.rcMonitor);
         let bottom = if work.bottom == whole.bottom { work.bottom - scale(70) } else { work.bottom };
         let width = scale(420).min(work.right - work.left - 16);
@@ -394,15 +404,23 @@ fn as_panel(h: isize, monitor: isize) {
         let _ = GetCursorPos(&mut pointer);
         let x = (pointer.x - width / 2).min(work.right - width - 8).max(work.left + 8);
         let y = bottom - height - 8;
-        let _ = SetWindowPos(w, Some(HWND_TOPMOST), x - side, y - top, width + 2 * side, height + top + side, SWP_NOACTIVATE);
+        let place = |(l, t, r, b): (i32, i32, i32, i32)| {
+            let _ = SetWindowPos(w, Some(HWND_TOPMOST), x - l, y - t, width + l + r, height + t + b, SWP_NOACTIVATE);
+        };
+        // First with a guess, then with what the window turns out to have around its page.
+        let guess = (scale(8), scale(34), scale(8), scale(8));
+        place(guess);
+        std::thread::sleep(Duration::from_millis(150));
+        let (l, t, r, b) = around_page(w).unwrap_or(guess);
+        place((l, t, r, b));
         let round = scale(44);
-        let shape = CreateRoundRectRgn(side, top, side + width + 1, top + height + 1, round, round);
+        let shape = CreateRoundRectRgn(l, t, l + width + 1, t + height + 1, round, round);
         // The window takes the region over.
         SetWindowRgn(w, Some(shape), true);
     }
 }
 
-/// Hide it once another program gets the keyboard. Windows that Chrome opens for it, such as to sign in, do not count.
+/// Hide it once another program gets the keyboard. Windows that Edge opens for it, such as to sign in, do not count.
 fn hide_when_left(h: isize) {
     let earlier = chrome_windows();
     let mut had = false;

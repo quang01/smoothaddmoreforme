@@ -260,10 +260,14 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::WebApp => Some(match st.cfg.home.web_apps.iter().find_map(|l| smooth_core::config::web_app(l)) {
-            Some((name, url)) => (name.to_string(), Act::WebApp(url.to_string())),
-            None => (tr("Apps").to_string(), Act::Toggle(What::Home)),
-        }),
+        Island::WebApp => {
+            let mut apps = st.cfg.home.web_apps.iter().filter_map(|l| smooth_core::config::web_app(l));
+            Some(match (apps.next(), apps.next()) {
+                (Some((name, url)), None) => (name.to_string(), Act::WebApp(url.to_string())),
+                (Some(_), Some(_)) => (tr("Apps").to_string(), Act::Open(What::Menu(Menu::WebApps))),
+                (None, _) => (tr("Apps").to_string(), Act::Toggle(What::Home)),
+            })
+        }
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
 }

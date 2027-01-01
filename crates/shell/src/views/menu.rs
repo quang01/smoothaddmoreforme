@@ -167,6 +167,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::WebApps => st.cfg.home.web_apps.iter().filter_map(|l| smooth_core::config::web_app(l)).map(|(name, url)| i(g::GLOBE, name, Act::WebApp(url.to_string()))).collect(),
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {

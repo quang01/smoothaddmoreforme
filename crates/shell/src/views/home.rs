@@ -188,7 +188,7 @@ pub fn draw(ui: &mut Ui) {
             list.cut_bottom(6.0);
         }
         if on == Tab::Apps {
-            ui.field(list.cut_bottom(36.0), Field::WebApp, tr("Name https://address"), Some(g::ADD), 13.0);
+            ui.field(list.cut_bottom(36.0), Field::WebApp, "Name https://address", Some(g::ADD), 13.0);
             list.cut_bottom(6.0);
         }
         let rows = rows(st, on);
@@ -206,7 +206,7 @@ pub fn draw(ui: &mut Ui) {
                     ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
                 }
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
-                Tab::Apps => ui.empty(list, g::APPS, tr("No apps yet"), tr("Add your web apps below")),
+                Tab::Apps => ui.empty(list, g::APPS, "No apps yet", "Add your web apps below"),
                 Tab::Lyrics => no_words(ui, list),
             }
         } else {

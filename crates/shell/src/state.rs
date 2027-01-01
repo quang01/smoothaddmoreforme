@@ -85,6 +85,8 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    /// The web apps, when there is more than one to choose from.
+    WebApps,
     /// The tools of Windows, as under Win+X.
     System,
     Power,
