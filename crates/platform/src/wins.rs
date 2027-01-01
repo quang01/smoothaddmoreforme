@@ -322,6 +322,62 @@ pub fn front(h: isize) {
     crate::util::foreground(unsafe { GetLastActivePopup(hwnd(h)) });
 }
 
+/// The windows of web apps that were opened from here, by their address.
+static WEB_APPS: Mutex<Vec<(String, isize)>> = Mutex::new(Vec::new());
+
+/// Show the web app at `url` as a window of the shape of a phone, in Chrome, or put it away if it is on show.
+/// It waits for the window to come, so not for the thread of the interface.
+pub fn web_app(url: &str, monitor: isize) -> bool {
+    const CHROME: &str = "Chrome_WidgetWin_1";
+    let known = WEB_APPS.lock().ok().and_then(|l| l.iter().find(|a| a.0 == url).map(|a| a.1));
+    if let Some(h) = known.filter(|h| exists(*h) && class(hwnd(*h)) == CHROME) {
+        if minimized(h) || foreground() != h {
+            activate(h);
+            front(h);
+        } else {
+            unsafe {
+                let _ = ShowWindowAsync(hwnd(h), SW_MINIMIZE);
+            }
+        }
+        return true;
+    }
+    let chrome = || all().into_iter().filter(|h| unsafe { IsWindowVisible(*h).as_bool() } && class(*h) == CHROME).map(id).collect::<Vec<_>>();
+    let before = chrome();
+    if !crate::util::run("chrome.exe", &format!("--app={url}"), false) {
+        return false;
+    }
+    let new = (0..100).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        chrome().into_iter().find(|h| !before.contains(h))
+    });
+    let Some(h) = new else { return false };
+    // Chrome puts the window where it was last, a moment after it shows.
+    std::thread::sleep(Duration::from_millis(300));
+    unsafe {
+        let screen = HMONITOR(monitor as _);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(screen, &mut info).as_bool() {
+            return false;
+        }
+        let (mut dpi, mut dpi_y) = (96, 96);
+        let _ = GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+        let scale = |v: i32| v * dpi as i32 / 96;
+        let (work, whole) = (info.rcWork, info.rcMonitor);
+        // With no room kept for the bar, leave it free anyway.
+        let bottom = if work.bottom == whole.bottom { work.bottom - scale(70) } else { work.bottom };
+        let width = scale(430).min(work.right - work.left);
+        let height = scale(860).min(bottom - work.top - 16);
+        let x = work.left + (work.right - work.left - width) / 2;
+        let _ = SetWindowPos(hwnd(h), None, x, bottom - height - 8, width, height, SWP_NOZORDER);
+    }
+    if let Ok(mut l) = WEB_APPS.lock() {
+        l.retain(|a| a.0 != url);
+        l.push((url.to_string(), h));
+    }
+    front(h);
+    true
+}
+
 /// Move what is maximised to the room there is now, for each screen: its number, the old room and the new one. Windows does that by
 /// itself, but not always, and not always all the way. What is full screen stays as it is.
 pub fn follow(rooms: &[(isize, Sides, Sides)]) {
