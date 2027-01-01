@@ -1,6 +1,6 @@
 //! Where pictures come from. A key is an app id, a path, or one of these prefixes.
 use smooth_platform::image::Pixels;
-use smooth_platform::{apps, image, vault, wins};
+use smooth_platform::{apps, image, util, vault, web, wins};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
 
 /// Pixels of an app icon; depends on how fine the screens are.
@@ -18,6 +18,28 @@ pub const FACE: &str = "face:";
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
+/// The picture of a website, by the address of a web app.
+pub const WEB: &str = "web:";
+
+/// Kept in a file once it was found. The site is asked first; Google only if the site has none of the usual ones.
+fn site_icon(url: &str) -> Option<Pixels> {
+    let host = url.split("://").nth(1)?.split('/').next()?;
+    let name: String = host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    let folder = util::data_dir().join("webicons");
+    let file = folder.join(name);
+    if let Some(p) = std::fs::read(&file).ok().and_then(|b| image::decode(&b, 128).ok()) {
+        return Some(p);
+    }
+    let places = [format!("https://{host}/apple-touch-icon.png"), format!("https://www.google.com/s2/favicons?domain={host}&sz=128"), format!("https://{host}/favicon.ico")];
+    places.iter().find_map(|place| {
+        let bytes = web::fetch(place, 1 << 20, |_| {}).ok()?;
+        let picture = image::decode(&bytes, 128).ok()?;
+        // Without the file it is only fetched again the next time.
+        let _ = std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(&file, &bytes));
+        Some(picture)
+    })
+}
+
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     // Windows cannot look into the pictures that were copied.
@@ -34,6 +56,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
+    }
+    if let Some(url) = key.strip_prefix(WEB) {
+        return site_icon(url);
     }
     if key.starts_with("tray:") || key.is_empty() {
         return None;

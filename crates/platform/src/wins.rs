@@ -366,6 +366,14 @@ pub fn web_app(url: &str, monitor: isize) -> bool {
             h
         }
     };
+    // One panel at a time.
+    if let Ok(l) = WEB_APPS.lock() {
+        for other in l.iter().filter(|a| a.1 != h && exists(a.1) && class(hwnd(a.1)) == CHROME) {
+            unsafe {
+                let _ = ShowWindow(hwnd(other.1), SW_HIDE);
+            }
+        }
+    }
     as_panel(h, monitor);
     front(h);
     hide_when_left(h);

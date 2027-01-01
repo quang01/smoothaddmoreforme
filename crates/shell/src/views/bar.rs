@@ -147,7 +147,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             // A number alone says neither which limit it is nor whether that much is used or left.
             Island::Ai => Some(s.detail.clone()).filter(|d| !d.is_empty()),
-            Island::ShowDesktop | Island::WebApp => Some(s.label.clone()),
+            Island::ShowDesktop => Some(s.label.clone()),
             // What was left out, and which number it is.
             i if i.meter() && (upright || st.cfg.bar.meters != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
             Island::ScreenTime | Island::Github if upright => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
@@ -260,15 +260,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::WebApp => {
-            let mut apps = st.cfg.home.web_apps.iter().filter_map(|l| smooth_core::config::web_app(l));
-            Some(match (apps.next(), apps.next()) {
-                (Some((name, url)), None) => (name.to_string(), Act::WebApp(url.to_string())),
-                (Some(_), Some(_)) => (tr("Apps").to_string(), Act::Open(What::Menu(Menu::WebApps))),
-                (None, _) => (tr("Apps").to_string(), Act::Toggle(What::Home)),
-            })
-        }
-        Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Desktops | Island::WebApp => None,
     }
 }
 
@@ -589,6 +581,28 @@ fn desks(f: &mut Flow, st: &State) {
     f.gap(8.0);
 }
 
+/// A button with the picture of its site for each web app.
+fn web_apps(f: &mut Flow, st: &State) {
+    let (c, edge) = (f.c, st.cfg.bar.edge);
+    let apps: Vec<_> = st.cfg.home.web_apps.iter().filter_map(|l| smooth_core::config::web_app(l)).collect();
+    if apps.is_empty() {
+        return;
+    }
+    f.gap(6.0);
+    for (name, url) in apps {
+        f.add(38.0, |ui, r| {
+            let s = ui.spot(cell(r, edge, 36.0, 36.0), name, 10.0, Act::WebApp(url.to_string()));
+            s.tip = Some(name.to_string());
+            let picture = r.center(24.0, 24.0);
+            match ui.st.icon(&format!("{}{url}", crate::icons::WEB)) {
+                Some(b) => ui.p.image_fit(&b, picture, 1.0),
+                None => ui.p.icon(g::GLOBE, picture, 18.0, c.accent),
+            }
+        });
+    }
+    f.gap(6.0);
+}
+
 /// One number with a ring around the sign, or all by itself. Then its colour has to say when it is too much.
 fn short(f: &mut Flow, form: Meters, glyph: char, v: f32, says: &str, like: &str) {
     let c = f.c;
@@ -637,7 +651,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
-        Island::WebApp => return f.add(H, |ui, r| ui.p.icon(g::APPS, r, 18.0, c.accent)),
+        Island::WebApp => return web_apps(f, st),
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, tip: Option<String>, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
