@@ -21,7 +21,7 @@ const EVENTS: usize = 4;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
-    [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes), (h.apps, Tab::Apps)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
 }
 fn has_lyrics(st: &State) -> bool {
     st.cfg.pill.lyrics && st.music().is_some()
@@ -97,7 +97,7 @@ fn parts(st: &State, ctx: Ctx) -> Parts {
 /// How tall the list has to be for all that waits there. The same for every tab, so that they stay where they are when
 /// another one is chosen. What was copied is always a lot, and has a window of its own.
 fn needs(st: &State) -> f32 {
-    tabs(st).into_iter().map(|t| if t == Tab::Stash { 0.0 } else { rows(st, t) as f32 * row_height(t) + if t == Tab::Todo { 42.0 } else { 34.0 } }).fold(0.0, f32::max)
+    tabs(st).into_iter().map(|t| if t == Tab::Stash { 0.0 } else { rows(st, t) as f32 * row_height(t) + if matches!(t, Tab::Todo | Tab::Apps) { 42.0 } else { 34.0 } }).fold(0.0, f32::max)
 }
 /// Whether the whole month leaves no room for the lists.
 pub fn crowded_out(st: &State, ctx: Ctx) -> bool {
@@ -172,6 +172,7 @@ pub fn draw(ui: &mut Ui) {
                         Tab::Stash => (tr("Stash"), 0),
                         Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
                         Tab::Notes => (tr("Notifications"), st.unread()),
+                        Tab::Apps => (tr("Apps"), 0),
                         Tab::Lyrics => (tr("Lyrics"), 0),
                     };
                     (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
@@ -184,6 +185,10 @@ pub fn draw(ui: &mut Ui) {
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
+            list.cut_bottom(6.0);
+        }
+        if on == Tab::Apps {
+            ui.field(list.cut_bottom(36.0), Field::WebApp, tr("Name https://address"), Some(g::ADD), 13.0);
             list.cut_bottom(6.0);
         }
         let rows = rows(st, on);
@@ -201,6 +206,7 @@ pub fn draw(ui: &mut Ui) {
                     ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
                 }
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+                Tab::Apps => ui.empty(list, g::APPS, tr("No apps yet"), tr("Add your web apps below")),
                 Tab::Lyrics => no_words(ui, list),
             }
         } else {
@@ -449,6 +455,7 @@ fn rows(st: &State, t: Tab) -> usize {
         Tab::Todo => st.todos.len(),
         Tab::Lyrics => st.lyrics.as_ref().map_or(0, |l| l.len()),
         Tab::Notes => st.note_rows().len(),
+        Tab::Apps => st.cfg.home.web_apps.len(),
     }
 }
 fn row_height(t: Tab) -> f32 {
@@ -457,6 +464,7 @@ fn row_height(t: Tab) -> f32 {
         Tab::Todo => 36.0,
         Tab::Notes => 62.0,
         Tab::Lyrics => 34.0,
+        Tab::Apps => 40.0,
     }
 }
 pub fn ago(st: &State, utc: i64) -> String {
@@ -521,6 +529,22 @@ pub fn body(ui: &mut Ui) {
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
                 ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
+            }
+        }
+        Tab::Apps => {
+            for (i, line) in st.cfg.home.web_apps.iter().enumerate() {
+                let mut r = a.cut_top(h);
+                let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
+                // A line written by hand into the settings file may be wrong. It can still be deleted.
+                let (name, url) = smooth_core::config::web_app(line).unwrap_or((line, ""));
+                if !url.is_empty() {
+                    ui.spot(hit, &pair(tr("Open"), name), 10.0, Act::WebApp(url.to_string()));
+                }
+                r.cut_left(8.0);
+                ui.p.icon(g::GLOBE, r.cut_left(24.0).center(20.0, 20.0), 16.0, c.accent);
+                r.cut_left(10.0);
+                ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::WebAppDelete(i));
+                ui.p.verbatim(|| ui.text(name, r, 13.0, 400, c.text));
             }
         }
         Tab::Lyrics => {

@@ -439,6 +439,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "home.stash",
             "home.todo",
             "home.notifications",
+            "home.apps",
             "home.calendar",
             "home.focus_minutes",
             "home.break_minutes",
@@ -989,6 +990,7 @@ fn home(l: &mut List) {
     l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
     l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
     l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
+    l.toggle(tr("Apps"), "", cfg.home.apps, |c| c.home.apps ^= true);
     l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
     l.section(tr("Timer and focus"));
     l.toggle(tr("Ring when the time is up"), "", cfg.home.ring, |c| c.home.ring ^= true);
