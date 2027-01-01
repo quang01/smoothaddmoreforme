@@ -948,6 +948,10 @@ pub struct Home {
     pub stash: bool,
     pub todo: bool,
     pub notifications: bool,
+    /// The tab with web apps of one's own.
+    pub apps: bool,
+    /// One line for each: its name, a space and its address.
+    pub web_apps: Vec<String>,
     pub calendar: bool,
     pub focus_minutes: i64,
     /// The break that starts by itself afterwards; 0 for none.
@@ -1228,6 +1232,8 @@ impl Default for Home {
             stash: true,
             todo: true,
             notifications: true,
+            apps: true,
+            web_apps: Vec::new(),
             calendar: true,
             focus_minutes: 25,
             break_minutes: 0,
@@ -1236,6 +1242,17 @@ impl Default for Home {
             ring: false,
         }
     }
+}
+/// The name and the address of a web app, from a line such as `Budget https://example.com/`. Without a name the host is it.
+pub fn web_app(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim();
+    let (name, url) = line.rsplit_once(char::is_whitespace).unwrap_or(("", line));
+    let host = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?.split('/').next()?;
+    if host.is_empty() || url.contains('"') {
+        return None;
+    }
+    let name = name.trim();
+    Some((if name.is_empty() { host } else { name }, url))
 }
 impl Default for WeatherCfg {
     fn default() -> Self {
