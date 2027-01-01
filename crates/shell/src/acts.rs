@@ -1045,7 +1045,10 @@ impl App {
             Field::WebApp => {
                 if smooth_core::config::web_app(&text).is_some() {
                     clear(self);
-                    self.set(|c| c.home.web_apps.push(text));
+                    self.set(|c| {
+                        c.home.web_apps.push(text);
+                        c.place_web_app();
+                    });
                     self.dirty |= topic::VIEW;
                 } else if !text.is_empty() {
                     self.say(tr("Type a name and then an address that starts with https://"), "");

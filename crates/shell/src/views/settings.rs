@@ -328,6 +328,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::WebApp => tr("Apps"),
     }
 }
 
@@ -1438,6 +1439,7 @@ mod tests {
         // What people have put together themselves, or what is not on a page at all.
         let stays = [
             "general.name",
+            "home.web_apps",
             "general.welcomed",
             "games.exes",
             "bar.pins",

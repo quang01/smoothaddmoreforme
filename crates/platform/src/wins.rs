@@ -324,58 +324,107 @@ pub fn front(h: isize) {
 
 /// The windows of web apps that were opened from here, by their address.
 static WEB_APPS: Mutex<Vec<(String, isize)>> = Mutex::new(Vec::new());
+const CHROME: &str = "Chrome_WidgetWin_1";
 
-/// Show the web app at `url` as a window of the shape of a phone, in Chrome, or put it away if it is on show.
-/// It waits for the window to come, so not for the thread of the interface.
+fn chrome_windows() -> Vec<isize> {
+    all().into_iter().filter(|h| unsafe { IsWindowVisible(*h).as_bool() } && class(*h) == CHROME).map(id).collect()
+}
+
+/// Show the web app at `url` in Chrome as a panel of the shape of a phone, or hide it if it is on show.
+/// It stays until something else gets the keyboard, so not for the thread of the interface.
 pub fn web_app(url: &str, monitor: isize) -> bool {
-    const CHROME: &str = "Chrome_WidgetWin_1";
     let known = WEB_APPS.lock().ok().and_then(|l| l.iter().find(|a| a.0 == url).map(|a| a.1));
-    if let Some(h) = known.filter(|h| exists(*h) && class(hwnd(*h)) == CHROME) {
-        if minimized(h) || foreground() != h {
-            activate(h);
-            front(h);
-        } else {
-            unsafe {
-                let _ = ShowWindowAsync(hwnd(h), SW_MINIMIZE);
+    let before = chrome_windows();
+    let h = match known.filter(|h| exists(*h) && class(hwnd(*h)) == CHROME) {
+        Some(h) => {
+            if unsafe { IsWindowVisible(hwnd(h)).as_bool() } && !minimized(h) {
+                unsafe {
+                    let _ = ShowWindow(hwnd(h), SW_HIDE);
+                }
+                return true;
             }
+            unsafe {
+                let _ = ShowWindow(hwnd(h), SW_RESTORE);
+            }
+            h
         }
-        return true;
-    }
-    let chrome = || all().into_iter().filter(|h| unsafe { IsWindowVisible(*h).as_bool() } && class(*h) == CHROME).map(id).collect::<Vec<_>>();
-    let before = chrome();
-    if !crate::util::run("chrome.exe", &format!("--app={url}"), false) {
-        return false;
-    }
-    let new = (0..100).find_map(|_| {
-        std::thread::sleep(Duration::from_millis(100));
-        chrome().into_iter().find(|h| !before.contains(h))
-    });
-    let Some(h) = new else { return false };
-    // Chrome puts the window where it was last, a moment after it shows.
-    std::thread::sleep(Duration::from_millis(300));
+        None => {
+            if !crate::util::run("chrome.exe", &format!("--app={url}"), false) {
+                return false;
+            }
+            let new = (0..100).find_map(|_| {
+                std::thread::sleep(Duration::from_millis(100));
+                chrome_windows().into_iter().find(|h| !before.contains(h))
+            });
+            let Some(h) = new else { return false };
+            // Chrome puts the window where it was last, a moment after it shows.
+            std::thread::sleep(Duration::from_millis(300));
+            if let Ok(mut l) = WEB_APPS.lock() {
+                l.retain(|a| a.0 != url);
+                l.push((url.to_string(), h));
+            }
+            h
+        }
+    };
+    as_panel(h, monitor);
+    front(h);
+    hide_when_left(h);
+    true
+}
+
+/// Put it above the pointer, which is on the button, and leave only the page to be seen, with round corners.
+fn as_panel(h: isize, monitor: isize) {
+    let w = hwnd(h);
     unsafe {
         let screen = HMONITOR(monitor as _);
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if !GetMonitorInfoW(screen, &mut info).as_bool() {
-            return false;
+            return;
         }
         let (mut dpi, mut dpi_y) = (96, 96);
         let _ = GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
         let scale = |v: i32| v * dpi as i32 / 96;
+        // The frame that cannot be seen, and the title bar that Chrome draws.
+        let (side, top) = (scale(8), scale(34));
         let (work, whole) = (info.rcWork, info.rcMonitor);
-        // With no room kept for the bar, leave it free anyway.
         let bottom = if work.bottom == whole.bottom { work.bottom - scale(70) } else { work.bottom };
-        let width = scale(430).min(work.right - work.left);
-        let height = scale(860).min(bottom - work.top - 16);
-        let x = work.left + (work.right - work.left - width) / 2;
-        let _ = SetWindowPos(hwnd(h), None, x, bottom - height - 8, width, height, SWP_NOZORDER);
+        let width = scale(420).min(work.right - work.left - 16);
+        let height = scale(780).min(bottom - work.top - 16);
+        let mut pointer = POINT::default();
+        let _ = GetCursorPos(&mut pointer);
+        let x = (pointer.x - width / 2).min(work.right - width - 8).max(work.left + 8);
+        let y = bottom - height - 8;
+        let _ = SetWindowPos(w, Some(HWND_TOPMOST), x - side, y - top, width + 2 * side, height + top + side, SWP_NOACTIVATE);
+        let round = scale(44);
+        let shape = CreateRoundRectRgn(side, top, side + width + 1, top + height + 1, round, round);
+        // The window takes the region over.
+        SetWindowRgn(w, Some(shape), true);
     }
-    if let Ok(mut l) = WEB_APPS.lock() {
-        l.retain(|a| a.0 != url);
-        l.push((url.to_string(), h));
+}
+
+/// Hide it once another program gets the keyboard. Windows that Chrome opens for it, such as to sign in, do not count.
+fn hide_when_left(h: isize) {
+    let earlier = chrome_windows();
+    let mut had = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(150));
+        if !exists(h) || !unsafe { IsWindowVisible(hwnd(h)).as_bool() } || minimized(h) {
+            return;
+        }
+        let front = foreground();
+        if front == h {
+            had = true;
+            continue;
+        }
+        let ours = front == 0 || pid(hwnd(front)) == unsafe { GetCurrentProcessId() };
+        let opened = class(hwnd(front)) == CHROME && !earlier.contains(&front);
+        if had && !ours && !opened {
+            unsafe {
+                let _ = ShowWindow(hwnd(h), SW_HIDE);
+            }
+            return;
+        }
     }
-    front(h);
-    true
 }
 
 /// Move what is maximised to the room there is now, for each screen: its number, the old room and the new one. Windows does that by

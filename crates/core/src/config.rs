@@ -227,6 +227,8 @@ pub enum Island {
     Tray,
     Desktops,
     ShowDesktop,
+    /// The button for the first web app.
+    WebApp,
 }
 
 impl Island {
@@ -246,6 +248,7 @@ impl Island {
         Island::Tray,
         Island::Desktops,
         Island::ShowDesktop,
+        Island::WebApp,
     ];
     /// Those that measure the computer.
     pub fn meter(self) -> bool {
@@ -1243,6 +1246,19 @@ impl Default for Home {
         }
     }
 }
+impl Config {
+    /// With a web app there is a button for it on the bar, in front of the clock and status.
+    pub fn place_web_app(&mut self) {
+        if !self.home.apps || self.home.web_apps.is_empty() || self.bar.zone(Island::WebApp).is_some() {
+            return;
+        }
+        let zone = self.bar.zone(Island::Status).unwrap_or_default();
+        let row = self.bar.row(zone);
+        let at = row.iter().position(|i| *i == Island::Status);
+        let after = at.and_then(|n| n.checked_sub(1)).map(|n| row[n]);
+        self.bar.move_to(Island::WebApp, zone, after);
+    }
+}
 /// The name and the address of a web app, from a line such as `Budget https://example.com/`. Without a name the host is it.
 pub fn web_app(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
@@ -1431,6 +1447,7 @@ impl Config {
         let size = &mut self.general.size;
         *size = if size.is_finite() { size.clamp(General::SIZE_MIN, General::SIZE_MAX).round() } else { 100.0 };
         self.bar.repair();
+        self.place_web_app();
         let mut seen = std::collections::HashSet::new();
         self.quick.tiles.retain(|t| seen.insert(*t));
         if let Some(pins) = &mut self.bar.start_pins {
