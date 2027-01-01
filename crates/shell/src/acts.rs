@@ -357,6 +357,22 @@ impl App {
                     self.timer(Timer::new(5 * 60, focus));
                 }
             }
+            Act::WebApp(url) => {
+                self.expect();
+                self.close(false);
+                let monitor = at.monitor;
+                util::thread("web app", move || {
+                    smooth_platform::wins::web_app(&url, monitor);
+                });
+            }
+            Act::WebAppDelete(i) => {
+                self.set(|c| {
+                    if i < c.home.web_apps.len() {
+                        c.home.web_apps.remove(i);
+                    }
+                });
+                self.dirty |= topic::VIEW;
+            }
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
@@ -1025,6 +1041,15 @@ impl App {
                     }
                 }
                 clear(self);
+            }
+            Field::WebApp => {
+                if smooth_core::config::web_app(&text).is_some() {
+                    clear(self);
+                    self.set(|c| c.home.web_apps.push(text));
+                    self.dirty |= topic::VIEW;
+                } else if !text.is_empty() {
+                    self.say(tr("Type a name and then an address that starts with https://"), "");
+                }
             }
             Field::Timer => {
                 if let Some(s) = quickadd::duration(&text) {

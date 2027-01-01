@@ -158,6 +158,8 @@ pub enum Tab {
     Stash,
     Todo,
     Notes,
+    /// Web apps of one's own.
+    Apps,
     /// The words of the song.
     Lyrics,
 }
@@ -167,6 +169,7 @@ pub enum Field {
     Search,
     FolderName,
     Todo,
+    WebApp,
     Agenda,
     Timer,
     WifiPassword,
@@ -238,6 +241,9 @@ impl Act {
 #[derive(Clone)]
 pub enum Act {
     None,
+    /// Show or hide the window of a web app, by its address.
+    WebApp(String),
+    WebAppDelete(usize),
     Open(What),
     Toggle(What),
     Close,
