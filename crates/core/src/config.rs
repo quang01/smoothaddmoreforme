@@ -1262,6 +1262,7 @@ impl Config {
 /// The name and the address of a web app, from a line such as `Budget https://example.com/`. Without a name the host is it.
 pub fn web_app(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
+    let line = line.strip_suffix(WIDE).unwrap_or(line).trim_end();
     let (name, url) = line.rsplit_once(char::is_whitespace).unwrap_or(("", line));
     let host = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?.split('/').next()?;
     if host.is_empty() || url.contains('"') {
@@ -1269,6 +1270,19 @@ pub fn web_app(line: &str) -> Option<(&str, &str)> {
     }
     let name = name.trim();
     Some((if name.is_empty() { host } else { name }, url))
+}
+/// At the end of the line of a web app that wants a wide window, not one of the shape of a phone.
+const WIDE: &str = " wide";
+pub fn web_app_wide(line: &str) -> bool {
+    line.trim().ends_with(WIDE)
+}
+/// From tall to wide and back.
+pub fn web_app_turn(line: &mut String) {
+    let trimmed = line.trim();
+    *line = match trimmed.strip_suffix(WIDE) {
+        Some(tall) => tall.to_string(),
+        None => format!("{trimmed}{WIDE}"),
+    };
 }
 impl Default for WeatherCfg {
     fn default() -> Self {

@@ -361,14 +361,28 @@ impl App {
                 self.expect();
                 self.close(false);
                 let monitor = at.monitor;
+                let wide = self.st.cfg.home.web_apps.iter().any(|l| smooth_core::config::web_app_wide(l) && smooth_core::config::web_app(l).is_some_and(|a| a.1 == url));
+                static COUNTS: std::sync::Once = std::sync::Once::new();
+                COUNTS.call_once(|| {
+                    let link = self.link.clone();
+                    util::thread("web counts", move || smooth_platform::wins::watch_web_apps(move || link.send(jobs::Msg::WebApps)));
+                });
                 util::thread("web app", move || {
-                    smooth_platform::wins::web_app(&url, monitor);
+                    smooth_platform::wins::web_app(&url, monitor, wide);
                 });
             }
             Act::WebAppDelete(i) => {
                 self.set(|c| {
                     if i < c.home.web_apps.len() {
                         c.home.web_apps.remove(i);
+                    }
+                });
+                self.dirty |= topic::VIEW;
+            }
+            Act::WebAppTurn(i) => {
+                self.set(|c| {
+                    if let Some(line) = c.home.web_apps.get_mut(i) {
+                        smooth_core::config::web_app_turn(line);
                     }
                 });
                 self.dirty |= topic::VIEW;

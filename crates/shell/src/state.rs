@@ -244,6 +244,8 @@ pub enum Act {
     /// Show or hide the window of a web app, by its address.
     WebApp(String),
     WebAppDelete(usize),
+    /// Between a tall window and a wide one.
+    WebAppTurn(usize),
     Open(What),
     Toggle(What),
     Close,

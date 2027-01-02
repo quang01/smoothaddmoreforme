@@ -330,9 +330,9 @@ fn chrome_windows() -> Vec<isize> {
     all().into_iter().filter(|h| unsafe { IsWindowVisible(*h).as_bool() } && class(*h) == CHROME).map(id).collect()
 }
 
-/// Show the web app at `url` in Edge as a panel of the shape of a phone, or hide it if it is on show.
+/// Show the web app at `url` in Edge as a panel, tall like a phone or wide, or hide it if it is on show.
 /// It stays until something else gets the keyboard, so not for the thread of the interface.
-pub fn web_app(url: &str, monitor: isize) -> bool {
+pub fn web_app(url: &str, monitor: isize, wide: bool) -> bool {
     let known = WEB_APPS.lock().ok().and_then(|l| l.iter().find(|a| a.0 == url).map(|a| a.1));
     let before = chrome_windows();
     let h = match known.filter(|h| exists(*h) && class(hwnd(*h)) == CHROME) {
@@ -374,7 +374,7 @@ pub fn web_app(url: &str, monitor: isize) -> bool {
             }
         }
     }
-    as_panel(h, monitor);
+    as_panel(h, monitor, wide);
     front(h);
     hide_when_left(h);
     true
@@ -392,8 +392,39 @@ fn around_page(w: HWND) -> Option<(i32, i32, i32, i32)> {
     (found.0 >= 0 && found.1 >= 0 && found.2 >= 0 && found.3 >= 0 && page.bottom > page.top).then_some(found)
 }
 
+/// How many are unread, if the page of the web app says so in its title, as in `(3) Messages`. Only known once it was
+/// opened; it goes on counting while hidden.
+pub fn web_app_count(url: &str) -> Option<String> {
+    let h = WEB_APPS.lock().ok().and_then(|l| l.iter().find(|a| a.0 == url).map(|a| a.1))?;
+    if !exists(h) || class(hwnd(h)) != CHROME {
+        return None;
+    }
+    let title = title(h);
+    title.match_indices('(').find_map(|(at, _)| {
+        let before = &title[..at];
+        let (number, _) = title[at + 1..].split_once(')')?;
+        let digits = number.strip_suffix('+').unwrap_or(number);
+        let counts = (before.is_empty() || before.ends_with("- ")) && !digits.is_empty() && digits.len() < 5 && digits.chars().all(|c| c.is_ascii_digit());
+        (counts && digits != "0").then(|| number.to_string())
+    })
+}
+
+/// Call `changed` whenever one of the counts is another. Never returns.
+pub fn watch_web_apps(changed: impl Fn()) {
+    let mut last = Vec::new();
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let urls: Vec<String> = WEB_APPS.lock().map(|l| l.iter().map(|a| a.0.clone()).collect()).unwrap_or_default();
+        let now: Vec<_> = urls.iter().map(|u| web_app_count(u)).collect();
+        if now != last {
+            last = now;
+            changed();
+        }
+    }
+}
+
 /// Put it above the pointer, which is on the button, and leave only the page to be seen, with round corners.
-fn as_panel(h: isize, monitor: isize) {
+fn as_panel(h: isize, monitor: isize, wide: bool) {
     let w = hwnd(h);
     unsafe {
         let screen = HMONITOR(monitor as _);
@@ -406,8 +437,9 @@ fn as_panel(h: isize, monitor: isize) {
         let scale = |v: i32| v * dpi as i32 / 96;
         let (work, whole) = (info.rcWork, info.rcMonitor);
         let bottom = if work.bottom == whole.bottom { work.bottom - scale(70) } else { work.bottom };
-        let width = scale(420).min(work.right - work.left - 16);
-        let height = scale(780).min(bottom - work.top - 16);
+        let (across, down) = if wide { (1100, 680) } else { (420, 780) };
+        let width = scale(across).min(work.right - work.left - 16);
+        let height = scale(down).min(bottom - work.top - 16);
         let mut pointer = POINT::default();
         let _ = GetCursorPos(&mut pointer);
         let x = (pointer.x - width / 2).min(work.right - width - 8).max(work.left + 8);

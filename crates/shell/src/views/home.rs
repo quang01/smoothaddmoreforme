@@ -544,6 +544,10 @@ pub fn body(ui: &mut Ui) {
                 ui.p.icon(g::GLOBE, r.cut_left(24.0).center(20.0, 20.0), 16.0, c.accent);
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::WebAppDelete(i));
+                let shape = if smooth_core::config::web_app_wide(line) { "Wide" } else { "Tall" };
+                r.cut_right(6.0);
+                ui.button(r.cut_right(52.0).center(52.0, 26.0), None, shape, Kind::Normal, Act::WebAppTurn(i));
+                r.cut_right(6.0);
                 ui.p.verbatim(|| ui.text(name, r, 13.0, 400, c.text));
             }
         }

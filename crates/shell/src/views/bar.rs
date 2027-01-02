@@ -598,6 +598,12 @@ fn web_apps(f: &mut Flow, st: &State) {
                 Some(b) => ui.p.image_fit(&b, picture, 1.0),
                 None => ui.p.icon(g::GLOBE, picture, 18.0, c.accent),
             }
+            if let Some(count) = smooth_platform::wins::web_app_count(url) {
+                let wide = (ui.p.measure(&count, 10.0, 700).ceil() + 8.0).max(15.0);
+                let dot = rect(r.center_point().0 + 16.0 - wide, r.center_point().1 - 17.0, wide, 15.0);
+                ui.p.fill(dot, 7.5, c.accent);
+                ui.center(&count, dot, 10.0, 700, c.on_accent);
+            }
         });
     }
     f.gap(6.0);
